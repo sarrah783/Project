@@ -1,19 +1,20 @@
+//lib/session.ts
 "use server"
 import{jwtVerify, SignJWT}from"jose";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Role } from "./zod";
-export type Session={
-    user:{
-        id:string;
-        firstname:string;
-        lastname:string;
-        email:string;
-        role:Role;
-    };
-    accessToken:string;
-    refreshToken:string;
-}
+export type Session = {
+  user: {
+    id: string;
+    firstname: string;
+    lastname: string;
+    email: string;
+    role: Role;
+  },
+    accessToken: string;
+    refreshToken: string;
+  };
 const secretKey=process.env.SESSION_SECRET_KEY!
 const encodedKey=new TextEncoder().encode(secretKey)
 export async function createsession(payload:Session){
@@ -46,17 +47,25 @@ export async function getSession(){
 export async function deleteSession(){
     (await cookies()).delete("session");
 }
-export async function updatetoken({accessToken,refreshToken}:{accessToken:string;refreshToken:string;}){
-    const cookie=(await cookies()).get("session")?.value;
-    if(!cookie)return null;
-    const {payload}=await jwtVerify<Session>(cookie,encodedKey);
-    if(!payload)throw new Error("Session not found");
-    const newPayload:Session={
-        user:{
-            ...payload.user,
-        },
-        accessToken,
-        refreshToken
+export async function updatetoken({
+    accessToken,
+    refreshToken,
+  }: {
+    accessToken: string;
+    refreshToken: string;
+  }) {
+    const cookie = (await cookies()).get("session")?.value;
+    if (!cookie) return null;
+  
+    const { payload } = await jwtVerify<Session>(cookie, encodedKey);
+    if (!payload) throw new Error("Session not found");
+  
+    const newPayload: Session = {
+      ...payload,  // Spread the current session payload
+      accessToken,
+      refreshToken,
     };
-    await createsession(newPayload)
-}
+  
+    await createsession(newPayload);  // Recreate the session with the new tokens
+  }
+  

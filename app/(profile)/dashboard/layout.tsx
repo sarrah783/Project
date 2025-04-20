@@ -10,11 +10,11 @@ type Props = {
 
 const Layout = ({ children }: Props) => {
   return (
-    <div className="flex h-full">
-      <div className=" ">
+    <div className="flex h-screen">
+      <div>
         <SidebarDemo /> 
       </div>
-      <div className="flex-1 p-6 bg-gray-100">{children} </div>
+      <div className="flex-1 pl-4 overflow-auto bg-white dark:bg-black ">{children} </div>
     </div>
   )
 }

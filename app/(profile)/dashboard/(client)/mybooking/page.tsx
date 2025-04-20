@@ -1,11 +1,11 @@
 import React from 'react'
 
-function Accountpage() {
+function MyBooking() {
   return (
     <div>
-      hello
+      hi
     </div>
   )
 }
 
-export default Accountpage
+export default MyBooking

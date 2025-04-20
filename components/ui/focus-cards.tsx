@@ -1,4 +1,4 @@
-"use client";
+'use client'
 import Image from "next/image";
 import React, { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -39,6 +39,12 @@ export const Card = React.memo(
           {card.title}
         </div>
       </div>
+      {/* Description shown when hovered */}
+      {hovered === index && (
+        <div className="absolute inset-0 bg-black/50 flex items-center justify-center py-8 px-4">
+          <p className="text-white text-sm md:text-base">{card.description}</p>
+        </div>
+      )}
     </div>
   )
 );
@@ -48,6 +54,7 @@ Card.displayName = "Card";
 type Card = {
   title: string;
   src: string;
+  description: string; // Add description to card type
 };
 
 export function FocusCards({ cards }: { cards: Card[] }) {
