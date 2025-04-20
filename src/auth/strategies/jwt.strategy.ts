@@ -19,7 +19,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-      secretOrKey: jwtConfiguration.secret, // Now it is guaranteed to be a string or Buffer
+      secretOrKey: jwtConfiguration.secret, 
       ignoreExpiration: false,
     });
   }

@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { PUBLIC_KEY } from '../public';
 import { Observable } from 'rxjs';
 import { Reflector } from '@nestjs/core';
+import { PUBLIC_KEY } from '../public';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {

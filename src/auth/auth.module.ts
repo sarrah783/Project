@@ -13,11 +13,13 @@ import { RefreshStrategy } from './strategies/refresh.strategy';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtAuthGuard } from './guard/jwt-auth/jwt-auth.guard';
 import { RolesGuard } from './guard/roles/roles.guard';
+import { MailService } from 'src/user/mail.service';
 
 @Module({
   controllers: [AuthController],
   providers: [AuthService,
     UserService,
+    MailService,
     LocalStrategy,
     JwtStrategy,
     RefreshStrategy,

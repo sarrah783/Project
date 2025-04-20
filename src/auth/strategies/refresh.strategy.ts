@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import jwtConfig from '../config/jwt.config';
 import { AuthService } from '../auth.service';
 import { AuthJwtPayload } from '../authpayload';
 import refreshConfig from '../config/refresh.config';
@@ -20,13 +19,13 @@ export class RefreshStrategy extends PassportStrategy(Strategy,"refreshtoken") {
 
     super({
       jwtFromRequest: ExtractJwt.fromBodyField('refresh'),
-      secretOrKey: refreshConfiguration.secret, // Now it is guaranteed to be a string or Buffer
+      secretOrKey: refreshConfiguration.secret,
       ignoreExpiration: false,
     });
   }
 
   validate(payload: AuthJwtPayload) {
     const userId = payload.sub;
-    return this.authService.validateRefresh(userId);
+     return this.authService.validateRefresh(userId);
   }
 }
