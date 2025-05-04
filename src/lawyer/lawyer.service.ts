@@ -1,12 +1,13 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { Role, Document, Category, Prisma, CaseType, Client, User, Lawyer, ParticipantsType } from '@prisma/client';
-import { UpdateLawyerProfileDto } from './dto/profile.dto';
 import { hash } from 'argon2';
+import { NotificationsGateway } from 'src/notification/notif.gateway';
 
 @Injectable()
 export class LawyerService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService,
+    private notificationsGateway: NotificationsGateway) {}
   async getLawyerProfileByUserId(userId: string) {
     try {
       const lawyer = await this.prisma.lawyer.findUnique({
@@ -238,9 +239,6 @@ async createAssistant(
 
   return assistant;
 }
-
-
-
 async getLawyerAssistants(userId: string) {
   const lawyer = await this.prisma.lawyer.findUnique({
     where: { userId },
@@ -249,7 +247,6 @@ async getLawyerAssistants(userId: string) {
   if (!lawyer) {
     throw new Error('Lawyer not found for this user');
   }
-
   return this.prisma.assisstant.findMany({
     where: { lawyerId: lawyer.id },
     include: {
@@ -366,7 +363,7 @@ async deleteAssistant(assistantId: string) {
     console.error('Error fetching lawyers:', error);
     throw new InternalServerErrorException('Failed to fetch all lawyers profiles');
   }
-}async createclient(
+}async createClient(
   lawyerUserId: string,
   data: {
     firstname: string;
@@ -378,31 +375,41 @@ async deleteAssistant(assistantId: string) {
     dateOfBirth?: string;
     address?: string;
     profession?: string;
+    type: 'INDIVIDUAL' | 'COMPANY';
+    company?: {
+      legalName: string;
+      tradeName: string;
+      tradeRegistryNumber: string;
+      shareCapital: string;
+      taxIdentification: string;
+      mainActivity: string;
+      commerceRegister: string;
+      taxOfficeCity: string;
+      isNonResident: boolean;
+      legalFormText: string;
+    };
   }
 ) {
- 
   const lawyer = await this.prisma.lawyer.findUnique({
     where: { userId: lawyerUserId },
   });
 
   if (!lawyer) {
-    throw new NotFoundException("Avocat non trouvé");
+    throw new NotFoundException('Avocat non trouvé');
   }
 
- 
   const existingUser = await this.prisma.user.findFirst({
-    where: { 
-      OR: [
-        { email: data.email },
-        ...(data.phone ? [{ phone: data.phone }] : [])
-      ] 
+    where: {
+      OR: [{ email: data.email }, ...(data.phone ? [{ phone: data.phone }] : [])],
     },
   });
 
   if (existingUser) {
     throw new ConflictException('Email ou téléphone déjà utilisé');
   }
+
   const hashedPassword = await hash(data.password);
+
   return this.prisma.$transaction(async (prisma) => {
     const clientUser = await prisma.user.create({
       data: {
@@ -419,21 +426,35 @@ async deleteAssistant(assistantId: string) {
       data: {
         userId: clientUser.id,
         cin: data.cin,
-         dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null, 
+        dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
         address: data.address,
         profession: data.profession,
-        lawyerId: lawyer.id 
+        type: data.type,
+        lawyerId: lawyer.id,
       },
-      include: {
-        user: true,
-        lawyer: true
-      }
     });
+
+    if (data.type === 'COMPANY' && data.company) {
+      await prisma.company.create({
+        data: {
+          legalName: data.company.legalName,
+          tradeName: data.company.tradeName,
+          tradeRegistryNumber: data.company.tradeRegistryNumber,
+          shareCapital: data.company.shareCapital,
+          taxIdentification: data.company.taxIdentification,
+          mainActivity: data.company.mainActivity,
+          commerceRegister: data.company.commerceRegister,
+          taxOfficeCity: data.company.taxOfficeCity,
+          isNonResident: data.company.isNonResident,
+          legalFormText: data.company.legalFormText,
+          clientId: client.id,
+        },
+      });
+    }
 
     return client;
   });
 }
-
 
 async updateClient(
   clientId: string,
@@ -446,16 +467,33 @@ async updateClient(
     dateOfBirth?: Date;
     address?: string;
     profession?: string;
+    type?: 'INDIVIDUAL' | 'COMPANY';
+    company?: {
+      legalName: string;
+      tradeName: string;
+      tradeRegistryNumber: string;
+      shareCapital: string;
+      taxIdentification: string;
+      mainActivity: string;
+      commerceRegister: string;
+      taxOfficeCity: string;
+      isNonResident: boolean;
+      legalFormText: string;
+    };
   }
 ) {
   const client = await this.prisma.client.findUnique({
     where: { id: clientId },
-    include: { user: true },
+    include: {
+      user: true,
+      company: true,
+    },
   });
 
   if (!client) {
-    throw new NotFoundException('Client not found');
+    throw new NotFoundException('Client non trouvé');
   }
+
 
   const updatedUser = await this.prisma.user.update({
     where: { id: client.userId },
@@ -474,12 +512,122 @@ async updateClient(
       dateOfBirth: data.dateOfBirth,
       address: data.address,
       profession: data.profession,
+      type: data.type,
     },
     include: { user: true },
   });
 
+  if (data.type === 'COMPANY' && data.company) {
+    if (client.company) {
+  
+      await this.prisma.company.update({
+        where: { id: client.company.id },
+        data: {
+          legalName: data.company.legalName,
+          tradeName: data.company.tradeName,
+          tradeRegistryNumber: data.company.tradeRegistryNumber,
+          shareCapital: data.company.shareCapital,
+          taxIdentification: data.company.taxIdentification,
+          mainActivity: data.company.mainActivity,
+          commerceRegister: data.company.commerceRegister,
+          taxOfficeCity: data.company.taxOfficeCity,
+          isNonResident: data.company.isNonResident,
+          legalFormText: data.company.legalFormText,
+        },
+      });
+    } else {
+   
+      await this.prisma.company.create({
+        data: {
+          clientId: client.id,
+          legalName: data.company.legalName,
+          tradeName: data.company.tradeName,
+          tradeRegistryNumber: data.company.tradeRegistryNumber,
+          shareCapital: data.company.shareCapital,
+          taxIdentification: data.company.taxIdentification,
+          mainActivity: data.company.mainActivity,
+          commerceRegister: data.company.commerceRegister,
+          taxOfficeCity: data.company.taxOfficeCity,
+          isNonResident: data.company.isNonResident,
+          legalFormText: data.company.legalFormText,
+        },
+      });
+    }
+  }
+
   return updatedClient;
 }
+async createOffice(
+  lawyerUserId: string,
+  data: {
+    name: string;
+    taxNumber: string;
+    fax?: string;
+    mail: string;
+    tel: string;
+    bank: string;
+    rib: string;
+    agency: string;
+    image?: string;
+    address: {
+      street?: string;
+      city?: string;
+      postalCode?: string;
+      country?: string;
+    };
+  }
+) {
+  const lawyer = await this.prisma.lawyer.findUnique({
+    where: { userId: lawyerUserId },
+  });
+
+  if (!lawyer) {
+    throw new NotFoundException("Avocat non trouvé");
+  }
+
+  const existingOffice = await this.prisma.office.findUnique({
+    where: { lawyerId: lawyer.id },
+  });
+
+  if (existingOffice) {
+    throw new ConflictException("Cet avocat possède déjà un bureau.");
+  }
+
+  if (!data.address) {
+    throw new BadRequestException("L'adresse est requise pour créer un bureau.");
+  }
+
+  return this.prisma.$transaction(async (prisma) => {
+    const address = await prisma.address.create({
+      data: {
+        street: data.address.street ?? null,
+        city: data.address.city ?? null,
+        postalCode: data.address.postalCode ?? null,
+        country: data.address.country ?? null,
+      },
+    });
+
+    const office = await prisma.office.create({
+      data: {
+        name: data.name,
+        taxNumber: data.taxNumber,
+        fax: data.fax,
+        mail: data.mail,
+        tel: data.tel,
+        bank: data.bank,
+        rib: data.rib,
+        agency: data.agency,
+        image: data.image,
+        addressId: address.id,
+        lawyerId: lawyer.id,
+      },
+    });
+
+    return office;
+  });
+}
+
+
 async getClientsByLawyer(userId: string) {
   const lawyer = await this.prisma.lawyer.findUnique({
     where: { userId },
@@ -490,8 +638,7 @@ async getClientsByLawyer(userId: string) {
     throw new NotFoundException('Lawyer not found for this user');
   }
 
-
-  const clientsWithAcceptedRequest = await this.prisma.client.findMany({
+ const clientsWithAcceptedRequest = await this.prisma.client.findMany({
     where: {
       requests: {
         some: {
@@ -558,7 +705,6 @@ async getClientsByLawyer(userId: string) {
       dateOfBirth: client.dateOfBirth?.toISOString().split('T')[0] || ''
     }))
   ];
-
   return formattedClients.sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
@@ -677,7 +823,6 @@ async createCase(
       participants: true
     }
   });
-
   return newCase;
 }
 async getSimplifiedCases(userId: string) {
@@ -697,6 +842,7 @@ async getSimplifiedCases(userId: string) {
       numbercase: true,
       type: true,
       title: true,
+      status:true,
       client: {
         select: {
           user: {
@@ -711,6 +857,7 @@ async getSimplifiedCases(userId: string) {
     orderBy: { createdAt: 'desc' }
   });
 }
+
 async getCaseByNumbercase(numbercase: string) {
   const caseData = await this.prisma.case.findUnique({
     where: {
@@ -724,8 +871,23 @@ async getCaseByNumbercase(numbercase: string) {
       type: true,
       client: {
         select: {
+          type: true,
           cin: true,
           address: true,
+          company: {
+            select: {
+              legalName: true,
+              tradeName: true,
+              tradeRegistryNumber: true,
+              shareCapital: true,
+              taxIdentification: true,
+              mainActivity: true,
+              commerceRegister: true,
+              taxOfficeCity: true,
+              isNonResident: true,
+              legalFormText: true,
+            },
+          },
           user: {
             select: {
               firstname: true,
@@ -742,6 +904,7 @@ async getCaseByNumbercase(numbercase: string) {
           date: true,
           isVisibleToClient: true,
           relatedPerson: true,
+          createdAt: true,
         },
         orderBy: {
           date: 'desc',
@@ -749,11 +912,9 @@ async getCaseByNumbercase(numbercase: string) {
       },
     },
   });
-
   if (!caseData) {
-    throw new Error("Dossier introuvable");
+    throw new Error("case not found");
   }
-
   return {
     title: caseData.title,
     description: caseData.description,
@@ -761,11 +922,441 @@ async getCaseByNumbercase(numbercase: string) {
     client: {
       name: `${caseData.client?.user?.firstname ?? ''} ${caseData.client?.user?.lastname ?? ''}`.trim(),
       address: caseData.client?.address,
+      type: caseData.client?.type,
       cin: caseData.client?.cin,
       phone: caseData.client?.user?.phone,
+      legalName: caseData.client?.company?.legalName,
+      tradeName: caseData.client?.company?.tradeName,
+      tradeRegistryNumber: caseData.client?.company?.tradeRegistryNumber,
+      shareCapital: caseData.client?.company?.shareCapital,
+      taxIdentification: caseData.client?.company?.taxIdentification,
+      mainActivity: caseData.client?.company?.mainActivity,
+      commerceRegister: caseData.client?.company?.commerceRegister,
+      taxOfficeCity: caseData.client?.company?.taxOfficeCity,
+      isNonResident: caseData.client?.company?.isNonResident,
+      legalFormText: caseData.client?.company?.legalFormText,
     },
     notes: caseData.notes,
   };
+}async createNote(data: {
+  caseNumber: string;  
+  content: string;
+  isVisibleToClient?: boolean;
+  relatedPerson?: string;
+}) {
+  const existingCase = await this.prisma.case.findUnique({
+    where: { numbercase: data.caseNumber }, 
+  });
+
+  if (!existingCase) {
+    throw new NotFoundException('Case not found');
+  }
+
+  return this.prisma.note.create({
+    data: {
+      content: data.content,
+      date: new Date(),
+      isVisibleToClient: data.isVisibleToClient ?? false,
+      relatedPerson: data.relatedPerson ?? null,
+      case: { connect: { id: existingCase.id } }, 
+    },
+  });
+}
+async updateNote(noteId: string, data: {
+  content?: string;
+  isVisibleToClient?: boolean;
+  relatedPerson?: string;
+}) {
+  const existingNote = await this.prisma.note.findUnique({
+    where: { id: noteId },
+  });
+
+  if (!existingNote) {
+    throw new NotFoundException('Note not found');
+  }
+
+  return this.prisma.note.update({
+    where: { id: noteId },
+    data: {
+      content: data.content ?? existingNote.content,
+      isVisibleToClient: data.isVisibleToClient ?? existingNote.isVisibleToClient,
+      relatedPerson: data.relatedPerson ?? existingNote.relatedPerson,
+    },
+  });
+}
+async deleteNote(noteId: string) {
+  const existingNote = await this.prisma.note.findUnique({
+    where: { id: noteId },
+  });
+
+  if (!existingNote) {
+    throw new NotFoundException('Note introuvable');
+  }
+
+  return this.prisma.note.delete({
+    where: { id: noteId },
+  });
+}
+async getOfficesByUserId(userId: string) {
+  try {
+    const lawyer = await this.prisma.lawyer.findUnique({
+      where: { userId },
+      include: {
+        office: {
+          include: {
+            address: true,
+          },
+        },
+      },
+    });
+
+    if (!lawyer || !lawyer.office ) {
+      throw new NotFoundException("Aucun bureau trouvé pour cet utilisateur.");
+    }
+
+    return lawyer.office;
+  } catch (error) {
+    console.error(`Erreur lors de la récupération des offices: ${error.message}`);
+    throw new InternalServerErrorException("Échec de la récupération des bureaux.");
+  }
+}
+async createAvailabilityByLawyer(
+  lawyerUserId: string,
+  data: {
+    date: string;
+    startTime: string;
+    duration: number;
+    type:string
+  }
+) {
+  const lawyer = await this.prisma.lawyer.findUnique({
+    where: { userId: lawyerUserId },
+  });
+  if (!lawyer) {
+    throw new NotFoundException("Lawyer not found");
+  }
+  const availability = await this.prisma.availability.create({
+    data: {
+      date: data.date,
+      startTime: data.startTime,
+      duration: data.duration,
+    type:data.type
+    },
+  });
+  return availability;
+}
+async getAvailabilityByLawyer(lawyerUserId: string) {
+
+  const lawyer = await this.prisma.lawyer.findUnique({
+    where: { userId: lawyerUserId },
+    select: { id: true },
+  });
+  if (!lawyer) {
+    throw new NotFoundException('Lawyer not found');
+  }
+
+  const availabilities = await this.prisma.availability.findMany({
+    where: {
+      lawyerId: lawyer.id,
+    },
+    orderBy: {
+      date: 'asc',
+    },
+  });
+  return availabilities;
+}
+async createAvailabilityByAssistant(
+  assistantUserId: string,
+  data: {
+    date: string;
+    startTime: string;
+    duration: number;
+    type:string
+  }
+) {
+
+  const assistant = await this.prisma.assisstant.findUnique({
+    where: { userId: assistantUserId },
+    include: { lawyer: true },
+  });
+
+  if (!assistant) {
+    throw new NotFoundException("Assistant not found");
+  }
+
+
+  if (!assistant.isActive) {
+    throw new ForbiddenException("Assistant is not active");
+  }
+  if (!assistant.lawyer) {
+    throw new NotFoundException("Linked lawyer not found");
+  }
+
+  const availability = await this.prisma.availability.create({
+    data: {
+     lawyerId: assistant.lawyer.id, 
+      date: data.date,
+      startTime: data.startTime,
+      duration: data.duration,
+      type:data.type
+    },
+  });
+
+  return availability;
+}
+
+async createAppointment(
+  lawyerUserId: string,
+  data: {
+    subject: string;
+    Date: string;
+    startTime: string;  
+    description?: string;
+    appointmentType: string;
+    caseId?: string;
+    duration?: number;
+    visibleToClient?: boolean;
+  }
+) {
+
+  const lawyer = await this.prisma.lawyer.findUnique({
+    where: { userId: lawyerUserId },
+  });
+  if (!lawyer) {
+    throw new NotFoundException("Lawyer not found");
+  }
+
+  let clientId = '';
+
+  if (data.caseId) {
+    const clientCase = await this.prisma.case.findUnique({
+      where: { id: data.caseId },
+      include: { client: true },
+    });
+  
+    if (!clientCase) {
+      throw new NotFoundException("Case not found");
+    }
+  
+    const client = await this.prisma.client.findUnique({
+      where: { id: clientCase.clientId }, 
+      select: { userId: true },
+    });
+  
+    if (!client || !client.userId) {
+      throw new NotFoundException("Utilisateur associé au client introuvable");
+    }
+  
+    clientId = client.userId; 
+  }
+
+  const appointment = await this.prisma.appointment.create({
+    data: {
+      subject: data.subject,
+      Date: data.Date,
+      stratTime: data.startTime, 
+      description: data.description,
+      lawyerId: lawyer.id,
+      appointmentType: data.appointmentType,
+      caseId: data.caseId,
+      duration: data.duration || 30,
+      visibleToClient: data.visibleToClient || false, 
+    },
+  });
+
+
+  if (data.visibleToClient && clientId) {
+    const notificationPayload = {
+      title: 'Nouveau rendez-vous',
+      body: `Votre avocat a programmé un rendez-vous pour le ${new Date(data.Date).toLocaleString("fr-FR")}`,
+    };
+
+    await this.notificationsGateway.notifyUser(clientId, notificationPayload);
+  }
+
+  return appointment;
+}
+
+
+async getAppointmentByLawyer(lawyerUserId: string) {
+
+  const lawyer = await this.prisma.lawyer.findUnique({
+    where: { userId: lawyerUserId },
+    select: { id: true },
+  });
+  if (!lawyer) {
+    throw new NotFoundException('Lawyer not found');
+  }
+
+  const appointments = await this.prisma.appointment.findMany({
+    where: {
+      lawyerId: lawyer.id,
+    },
+    include: {
+      case: {
+        select: {
+          numbercase: true,
+          title: true
+        }
+      }
+    },
+    orderBy: {
+      Date: 'asc',
+    },
+  });
+  return appointments;
+}
+async getAppointmentBydate(lawyerUserId: string) {
+  const lawyer = await this.prisma.lawyer.findUnique({
+    where: { userId: lawyerUserId },
+    select: { id: true },
+  });
+  if (!lawyer) {
+    throw new NotFoundException('Lawyer not found');
+  }
+  const currentDate = new Date();
+  currentDate.setHours(0, 0, 0, 0); 
+
+  const next7DaysDate = new Date();
+  next7DaysDate.setDate(currentDate.getDate() + 7); 
+  next7DaysDate.setHours(23, 59, 59, 999); 
+
+  const currentDateString = currentDate.toISOString();
+  const next7DaysDateString = next7DaysDate.toISOString();
+
+  const appointments = await this.prisma.appointment.findMany({
+    where: {
+      lawyerId: lawyer.id,
+      appointmentType: { in: ['online', 'inOffice'] }, 
+      visibleToClient: true,
+      Date: {
+        gte: currentDateString,
+        lte: next7DaysDateString, 
+      },
+    },
+    include: {
+      case: {
+        select: {
+          numbercase: true,
+          title: true,
+        },
+      },
+    },
+    orderBy: {
+      Date: 'asc', 
+    },
+  });
+
+  return appointments;
+}async updateAppointment(
+  lawyerUserId: string,
+  appointmentId: string,
+  data: {
+    subject?: string;
+    Date?: string;
+    startTime?: string;
+    description?: string;
+    appointmentType?: string;
+    caseId?: string;
+    duration?: number;
+    visibleToClient?: boolean;
+  }
+) {
+  const lawyer = await this.prisma.lawyer.findUnique({
+    where: { userId: lawyerUserId },
+  });
+
+  if (!lawyer) {
+    throw new NotFoundException("Lawyer not found");
+  }
+
+  const existingAppointment = await this.prisma.appointment.findUnique({
+    where: { id: appointmentId },
+  });
+
+  if (!existingAppointment || existingAppointment.lawyerId !== lawyer.id) {
+    throw new NotFoundException("Appointment not found or unauthorized");
+  }
+
+  const caseId = data.caseId ?? existingAppointment.caseId;
+
+  let clientId: string | undefined;
+  if (caseId) {
+    const clientCase = await this.prisma.case.findUnique({
+      where: { id: caseId },
+      include: { client: true },
+    });
+
+    if (!clientCase) {
+      throw new NotFoundException("Case not found");
+    }
+
+    const client = await this.prisma.client.findUnique({
+      where: { id: clientCase.clientId },
+      select: { userId: true },
+    });
+
+    if (!client || !client.userId) {
+      throw new NotFoundException("Utilisateur associé au client introuvable");
+    }
+    clientId = client.userId;
+  }
+
+  const updatedAppointment = await this.prisma.appointment.update({
+    where: { id: appointmentId },
+    data: {
+      subject: data.subject,
+      Date: data.Date,
+      stratTime: data.startTime,
+      description: data.description,
+      appointmentType: data.appointmentType,
+      caseId: data.caseId,
+      duration: data.duration,
+      visibleToClient: data.visibleToClient,
+    },
+  });
+
+
+  const shouldNotify = data.visibleToClient ?? existingAppointment.visibleToClient;
+  if (shouldNotify && clientId) {
+    const notificationPayload = {
+      title: 'Rendez-vous mis à jour',
+      body: `Votre avocat a mis à jour un rendez-vous prévu pour le ${new Date(data.Date ?? updatedAppointment.Date).toLocaleString("fr-FR")}`,
+    };
+
+    await this.notificationsGateway.notifyUser(clientId, notificationPayload);
+  }
+
+  return updatedAppointment;
+}
+async updateStatusCase(
+  lawyerUserId: string,
+  caseId: string,
+  newStatus: string
+) {
+  const lawyer = await this.prisma.lawyer.findUnique({
+    where: { userId: lawyerUserId },
+    select: { id: true },
+  });
+
+  if (!lawyer) {
+    throw new NotFoundException('Lawyer not found');
+  }
+
+  const legalCase = await this.prisma.case.findUnique({
+    where: { id: caseId },
+  });
+
+  if (!legalCase || legalCase.lawyerId !== lawyer.id) {
+    throw new ForbiddenException("Unauthorized or case not found");
+  }
+
+  const updatedCase = await this.prisma.case.update({
+    where: { id: caseId },
+    data: { status: newStatus },
+  });
+
+  return updatedCase;
 }
 
 }

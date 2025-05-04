@@ -1,5 +1,5 @@
 import { CaseType } from '@prisma/client';
-import { IsOptional, IsString, IsEmail, IsUrl, IsNotEmpty, IsPhoneNumber, MinLength, IsDateString, IsEnum, IsArray } from 'class-validator';
+import { IsOptional, IsString, IsEmail, IsUrl, IsNotEmpty, IsPhoneNumber, MinLength, IsDateString, IsEnum, IsArray, IsBoolean, ValidateNested, IsDefined, IsInt, IsNumber } from 'class-validator';
 
 export class UpdateLawyerProfileDto {
   @IsOptional()
@@ -95,7 +95,44 @@ export class UpdateAssistantDto {
 
   @IsOptional()
   isActive?: boolean;
-}export class CreateClientByLawyerDto {
+}enum ClientType {
+  INDIVIDUAL = 'INDIVIDUAL',
+  COMPANY = 'COMPANY',
+}
+
+class CreateCompanyDto {
+  @IsString()
+  legalName: string;
+
+  @IsString()
+  tradeName: string;
+
+  @IsString()
+  tradeRegistryNumber: string;
+
+  @IsString()
+  shareCapital: string;
+
+  @IsString()
+  taxIdentification: string;
+
+  @IsString()
+  mainActivity: string;
+
+  @IsString()
+  commerceRegister: string;
+
+  @IsString()
+  taxOfficeCity: string;
+
+  @IsBoolean()
+  isNonResident: boolean;
+
+  @IsString()
+  legalFormText: string;
+}
+
+export class CreateClientByLawyerDto {
   @IsString()
   firstname: string;
 
@@ -112,7 +149,7 @@ export class UpdateAssistantDto {
   @IsString()
   password: string;
 
-  @IsString() 
+  @IsString()
   cin: string;
 
   @IsDateString()
@@ -125,7 +162,15 @@ export class UpdateAssistantDto {
   @IsOptional()
   @IsString()
   profession?: string;
-}export class CreateCaseDto {
+
+  @IsEnum(ClientType)
+  type: ClientType;
+
+  @IsOptional()
+  @ValidateNested()
+  company?: CreateCompanyDto;
+}
+export class CreateCaseDto {
   @IsString()
   numbercase
   @IsString()
@@ -176,4 +221,112 @@ export class UpdateAssistantDto {
   clientadv?: string;
 
 
+}
+
+class AddressDto {
+  @IsOptional()
+  @IsString()
+  street?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  postalCode?: string;
+
+  @IsOptional()
+  @IsString()
+  country?: string;
+}
+export class CreateOfficeDto {
+  @IsNotEmpty()
+  @IsString()
+  name: string;
+
+  @IsNotEmpty()
+  @IsString()
+  taxNumber: string;
+
+  @IsOptional()
+  @IsString()
+  fax?: string;
+
+  @IsNotEmpty()
+  @IsEmail()
+  mail: string;
+
+  @IsNotEmpty()
+  @IsPhoneNumber()
+  tel: string;
+
+  @IsNotEmpty()
+  @IsString()
+  bank: string;
+
+  @IsNotEmpty()
+  @IsString()
+  rib: string;
+
+  @IsNotEmpty()
+  @IsString()
+  agency: string;
+
+  @IsOptional()
+  @IsString()
+  image?: string;
+
+  @IsDefined()
+  @ValidateNested()
+
+  address: AddressDto;
+}
+export class CreateAvailabilityDto {
+  @IsString()
+  @IsNotEmpty()
+  date: string;
+  @IsString()
+  type: string;
+  @IsString()
+  @IsNotEmpty()
+  startTime: string;
+  @IsInt()
+  @IsNotEmpty()
+  duration: number;
+}
+export class CreateAppointmentDto {
+
+
+  @IsString()
+  @IsNotEmpty()
+  subject: string;
+
+  @IsString()
+  @IsNotEmpty()
+  Date: string; // Consider using Date type if you want automatic validation
+
+  @IsString()
+  @IsNotEmpty()
+  startTime: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  appointmentType: string;
+
+  @IsString()
+  @IsOptional()
+  caseId?: string;
+
+  @IsNumber()
+  @IsOptional()
+  duration?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  visibleToClient?: boolean;
 }

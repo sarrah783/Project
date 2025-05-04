@@ -7,13 +7,11 @@ import { Chatroom, Message, Prisma, User } from '@prisma/client';
 @Injectable()
 export class UserService {
     constructor(private readonly prisma: PrismaService) {}
-
     async create(dto: AuthDto) {
       const { password, cin, dateOfBirth, address, profession, ...userData } = dto;
       const hashpass = await hash(password);
-  
- 
       const newUser = await this.prisma.user.create({
+
           data: {
               password: hashpass,
               ...userData,
@@ -24,7 +22,8 @@ export class UserService {
                       dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null,
                       address,
                       profession,
-                     
+                      type: 'INDIVIDUAL',
+        
                   }
               }
           },
@@ -32,6 +31,7 @@ export class UserService {
               client: true 
           }
       }); return newUser}
+
     async createlawyer(dto: LawyerAuthDto,files: Express.Multer.File[]) {
         const { password, licenseNumber,  description, category, website, ...userData } = dto;
       const hashpass = await hash(password);
@@ -80,7 +80,6 @@ async finduser(email: string) {
     }
   });
 }
-
 async findone(userId: string) {
   return await this.prisma.user.findUnique({
     where: { id: userId },

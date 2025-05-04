@@ -1,12 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import { UserService } from './user.service';
-
-
 @Injectable()
 export class MailService {
   private transporter: nodemailer.Transporter;
-
   constructor(private userService: UserService) {
     this.transporter = nodemailer.createTransport({
       service: 'gmail',
@@ -254,7 +251,6 @@ export class MailService {
         </html>
       `;
     }
-
     // Send the email
     const info = await this.transporter.sendMail({
       from: '"Lawyer" <lawapp34@gmail.com>',

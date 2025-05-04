@@ -25,6 +25,7 @@ export class AuthService {
         }
         return this.userService.create(dto);
     }
+
     async validateLocalUser(email: string, password: string) {
         const user = await this.userService.finduser(email);
         if (!user) throw new UnauthorizedException('User not found!');
@@ -75,6 +76,7 @@ export class AuthService {
             refreshToken
         };
     }
+    
     async validateJwtUser(userId: string) {
         const user = await this.userService.findone(userId);
         if (!user) throw new UnauthorizedException("User not found!");

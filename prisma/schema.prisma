@@ -12,11 +12,11 @@ ASSISSTANT
 CLIENT
 ADMIN
 }
-
-enum AppointmentType {
-  CONSULTATION
-  MEETING
+enum ClientType {
+  INDIVIDUAL
+  COMPANY
 }
+
 enum  CaseType {
   CONTENTIOUS
   JURIDICAL
@@ -50,7 +50,7 @@ model User {
   client        Client?
   lawyer        Lawyer?
   assistant     Assisstant?
-  uploadedDocs  CaseDocument[]
+
 }
 
 model Assisstant {
@@ -59,6 +59,7 @@ model Assisstant {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   lawyer      Lawyer?  @relation(fields: [lawyerId], references: [id])
   lawyerId    String?
+  procedures  Procedure[]
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -72,6 +73,7 @@ model Participants  {
   contact       String?
   case          Case?          @relation(fields: [caseId], references: [id])
   caseId        String?
+   procedures    Procedure[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 }
@@ -90,7 +92,6 @@ model ClientRequest {
 
   @@unique([lawyerId, clientId]) 
 }
-
 model Client {
   id            String       @id @default(cuid())
   userId        String       @unique
@@ -99,15 +100,33 @@ model Client {
   dateOfBirth   DateTime?
   address       String?
   profession    String?
+  type           ClientType
+    company       Company?
    casesAsAdversary Case[]    @relation("CaseClientAdv")
  requests      ClientRequest[]
   lawyerId  String? 
   lawyer    Lawyer?  @relation(fields: [lawyerId], references: [id])  
   cases         Case[]
   chatrooms     Chatroom[]
-  caseDocuments CaseDocument[]
+requestappointments  RequestAppointment[]
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
+}
+model Company {
+  id                     String  @id @default(cuid())
+  legalName              String   @unique
+  tradeName              String   @unique
+  tradeRegistryNumber    String    @unique
+  shareCapital           String
+  taxIdentification      String
+  mainActivity           String
+  commerceRegister       String
+  taxOfficeCity          String
+  isNonResident          Boolean
+  legalFormText          String
+  
+  clientId               String   @unique
+   client                 Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
 }
 
 model Lawyer {
@@ -129,11 +148,35 @@ clients   Client[]
   cases         Case[]            @relation("LawyerCases") 
   chatrooms     Chatroom[]
   appointments  Appointment[]
-  caseDocuments CaseDocument[]
-  notes  Note[]
+  requestappointments  RequestAppointment[]
+             availability Availability[]
+office   Office?
+
+
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 }
+model Office {
+  id          String   @id @default(cuid())
+  name        String
+  taxNumber   String
+  fax         String?
+  mail        String
+  tel         String
+  bank        String
+  rib         String
+  agency      String
+  image       String?
+ 
+  addressId   String
+  lawyerId     String @unique
+  lawyer      Lawyer   @relation(fields: [lawyerId], references: [id],onDelete:Cascade)
+  address     Address? @relation(fields: [addressId], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
 model Document {
   id        String   @id @default(cuid())
   name      String
@@ -156,26 +199,48 @@ model Category {
 
   lawyers   Lawyer[]
 }
+model Availability {
+  id          String   @id @default(cuid())
+  lawyerId      String?   
+  lawyer        Lawyer?    @relation(fields: [lawyerId], references: [id], onDelete: Cascade)
+  date        String
+  startTime   String  
+  duration    Int  
+ type         String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  appointment  RequestAppointment[]
+}
+model RequestAppointment {
+  id            String   @id @default(cuid())
+  clientId      String
+  client        Client    @relation( fields: [clientId], references: [id], onDelete: Cascade)
+  lawyerId      String
+  lawyer       Lawyer    @relation( fields: [lawyerId], references: [id], onDelete: Cascade)
+   availabilityId     String      @unique
+  availability      Availability     @relation(fields: [ availabilityId ], references: [id], onDelete: Cascade)
+  status       String
+  appointmentId  String?   @unique 
 
-
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
 model Appointment {
   id               String      @id @default(cuid())
   subject          String?     
-  startDate        DateTime?  
-  endDate          DateTime?  
+  Date              String
+  stratTime     String
   description      String?  
   caseId           String?     
   case             Case?       @relation(fields: [caseId], references: [id]) 
   lawyerId         String      
   lawyer           Lawyer      @relation(fields: [lawyerId], references: [id]) 
- appointmentType  AppointmentType?       
+ appointmentType  String       
   visibleToClient  Boolean?    @default(false) 
-  duration         Float       @default(30)    
+  duration         Int       @default(30)   
   completed        Boolean     @default(false) 
-  
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
-
   @@index([caseId])
   @@index([lawyerId])
 }
@@ -202,12 +267,28 @@ model Case {
   clientadv       String?       
   clientAdvRef    Client?        @relation(fields: [clientadvId], references: [id], name: "CaseClientAdv")
 
+  folders     Folder[]
   appointments    Appointment[]
   participants    Participants[]
   documents       CaseDocument[]
   notes  Note[]
+    procedures      Procedure[]
+
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
+}
+model Folder {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  parentId    String? 
+  parent      Folder?  @relation("Subfolders", fields: [parentId], references: [id], onDelete: Cascade)
+  subfolders  Folder[] @relation("Subfolders")
+  caseId      String  
+  case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  documents   CaseDocument[] 
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 model Note {
   id            String    @id @default(cuid())
@@ -219,15 +300,13 @@ model Note {
   case          Case?     @relation(fields: [caseId], references: [id])
   caseId        String?
   
-  lawyer        Lawyer?   @relation(fields: [lawyerId], references: [id])
-  lawyerId      String?
-  
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   @@index([caseId])
-  @@index([lawyerId])
+ 
 }
+
 model Chatroom {
   id             String       @id @default(cuid())
   lawyerId       String
@@ -270,20 +349,12 @@ model CaseDocument {
   url         String
   type        String
   size        Int
-  isPublic    Boolean  @default(false)
-  
+  folderId    String?
+  folder      Folder?  @relation(fields: [folderId], references: [id], onDelete: Cascade)
 
   caseId      String
   case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
   
-  uploadedById String
-  uploadedBy   User    @relation(fields: [uploadedById], references: [id])
-  
-  clientId    String?
-  client      Client?  @relation(fields: [clientId], references: [id])
-  
-  lawyerId    String?
-  lawyer      Lawyer?  @relation(fields: [lawyerId], references: [id])
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -297,6 +368,7 @@ model Address {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   tribunal    Tribunal?
+   offices     Office[]
 }
 
 model Tribunal {
@@ -341,4 +413,82 @@ model LegalMatter {
 
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+}
+model TabSetting {
+  id             String           @id @default(cuid())
+  name           String
+  manageSettings ManageSetting[] @relation("TabManageSettings")
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model ManageSetting {
+  id           String       @id @default(cuid())
+  name         String
+  tabSettingId String
+  tabSetting   TabSetting   @relation("TabManageSettings", fields: [tabSettingId], references: [id], onDelete: Cascade)
+  fees   Fees[]
+  procedures   Procedure[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model Fees {
+  id              String     @id @default(cuid())
+  min             Float?
+  flatRate        Float?
+  hour            Float?     
+  manageSettingId String
+  manageSetting   ManageSetting @relation(fields: [manageSettingId], references: [id], onDelete: Cascade)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+}
+model Procedure {
+  id              String   @id @default(uuid())
+  title           String
+  amount          Float
+  date            DateTime
+  description     String?
+  duration        Int?
+  billable        Boolean
+  urgent          Boolean
+  maxDeadline     Int?
+  status        String     @default("PENDING")
+  caseId          String
+  case            Case     @relation(fields: [caseId], references: [id],onDelete: Cascade)
+
+  manageSettingId String
+  manageSetting   ManageSetting? @relation(fields: [manageSettingId], references: [id])
+
+  assistantId     String?
+  assistant       Assisstant? @relation(fields: [assistantId], references: [id])
+  
+  participant     Participants []
+  advances        Advance[]
+  invoiceId     String?
+  invoice         Invoice? @relation(fields: [invoiceId], references: [id])
+}
+
+model Invoice {
+  id              String   @id @default(uuid())
+  invoiceNumber   String
+  amountExclTax   Float
+  amountInclTax   Float
+  vatRate         Float
+  status          String   
+  paymentMethod   String
+
+
+   procedures      Procedure[]
+   createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+}
+model Advance {
+  id              String   @id @default(uuid())
+  label           String
+  amount          Float
+  advanceDate     DateTime
+  advanceNumber   String
+  procedureId          String
+  procedure            Procedure    @relation(fields: [procedureId], references: [id],onDelete: Cascade)
 }

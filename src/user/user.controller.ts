@@ -9,7 +9,7 @@ import {  UpdateUserDto } from './dto/auth.dto';
 @Controller('user')
 export class UserController {
   constructor(private readonly userService: UserService,private readonly mailService: MailService) { }
- 
+
   @Public()
   @Get('lawyer')
   getlawyer(){

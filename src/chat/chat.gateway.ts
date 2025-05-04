@@ -10,7 +10,6 @@ import {
 import { Server, Socket } from 'socket.io';
 import { ChatService } from './chat.service';
 import { PrismaService } from 'src/prisma/prisma.service';
-
 @WebSocketGateway(4002, {
   cors: {
     origin: 'http://localhost:3000',
@@ -58,7 +57,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           lawyer: true,
         },
       });
-
       if (!chatroom) {
         throw new Error('Chat room not found');
       }
@@ -72,6 +70,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         where: { roomId },
         include: {
           sender: true,
+          attachments: true
         },
         orderBy: {
           createdAt: 'asc',
@@ -156,7 +155,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() data: { roomId: string; oldestMessageId: string; limit?: number }
   ) {
     const { roomId, oldestMessageId, limit = 20 } = data;
-    
     try {
       const userId = client.handshake.query.userId as string;
       const chatroom = await this.prisma.chatroom.findUnique({
@@ -179,6 +177,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         },
         include: {
           sender: true,
+          attachments: true,
         },
         orderBy: {
           createdAt: 'desc', 
